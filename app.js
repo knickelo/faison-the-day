@@ -12,7 +12,7 @@
   const state = {
     mode: params.get('mode') || (params.has('room') ? 'player' : 'home'),
     demo: params.get('demo') === '1',
-    room: null, players: [], votes: [], playerId: null,
+    room: null, players: [], votes: [], summary: null, playerId: null,
     code: (params.get('room') || '').trim().toUpperCase(),
     user: null, client: null, channel: null,
     busy: false, lastError: null
@@ -24,10 +24,14 @@
   const id = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
   const randCode = () => Array.from({length:6},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
   const qNow = () => state.room ? questionById[String(state.room.question_ids[state.room.question_index])] : null;
-  const countVotes = () => state.votes.filter(v => v.round === state.room?.round).length;
+  const countVotes = () => state.demo ? state.votes.filter(v => v.round === state.room?.round).length : Number(state.summary?.total || 0);
   const currentVotes = () => state.votes.filter(v => v.round === state.room?.round);
   const myVote = () => currentVotes().find(v => v.player_id === state.playerId);
   const tallies = () => {
+    if(!state.demo){
+      const y=Number(state.summary?.yay || 0),n=Number(state.summary?.nay || 0),total=Number(state.summary?.total || 0);
+      return {y,n,total,yp:total?Math.round(100*y/total):0,np:total?Math.round(100*n/total):0};
+    }
     const v=currentVotes();const y=v.filter(x=>x.choice==='yay').length;const n=v.filter(x=>x.choice==='nay').length;const total=y+n;
     return {y,n,total,yp:total?Math.round(100*y/total):0,np:total?Math.round(100*n/total):0};
   };
@@ -88,7 +92,7 @@
       ]);
       if(a.error)throw a.error;
       state.room=a.data;
-      if(!state.room){state.players=[];state.votes=[];}
+      if(!state.room){state.players=[];state.votes=[];state.summary=null;}
       else if(state.room.id !== (state.roomLoadedId || '')){
         state.roomLoadedId=state.room.id;
         const [bp,cv]=await Promise.all([
@@ -103,6 +107,16 @@
         const v=await state.client.from('faison_votes').select('*').eq('room_id',state.room.id).eq('round',state.room.round);
         if(v.error)throw v.error;
         state.votes=v.data || [];
+      }
+      if(state.room){
+        // Safe count for all clients; YAY/NAY totals remain zero until reveal.
+        // The SQL function, not the browser, protects the hidden breakdown.
+        const sum=await state.client.rpc('faison_vote_summary',{
+          p_room_id:state.room.id,p_round:state.room.round
+        });
+        if(sum.error)throw sum.error;
+        const val=sum.data?.[0] || {total:0,yay:0,nay:0};
+        state.summary={total:Number(val.total || 0),yay:Number(val.yay || 0),nay:Number(val.nay || 0)};
       }
     }
     if(state.mode==='player' && state.room && !state.playerId){
@@ -132,7 +146,7 @@
     pollId=setInterval(()=>refresh().catch(console.warn),6000);
   };
   const visit = async (code, mode, demo, replace=false) => {
-    state.code=code.toUpperCase();state.mode=mode;state.demo=demo;state.room=null;state.players=[];state.votes=[];state.playerId=null;state.roomLoadedId='';
+    state.code=code.toUpperCase();state.mode=mode;state.demo=demo;state.room=null;state.players=[];state.votes=[];state.summary=null;state.playerId=null;state.roomLoadedId='';
     const url=new URL(saveUrl(state.code,mode,demo));
     (replace?history.replaceState:history.pushState).call(history,{},'',url.pathname+url.search);
     render();await refresh();watch();
@@ -306,8 +320,10 @@
   };
   const renderPlayer = () => {
     const room=state.room;if(!room){app.innerHTML=shell(`${header('PLAYER')}<section class="panel narrow center"><h2>Room not found</h2><p>Check the six-character code and try again.</p><button class="btn primary" data-action="home">Return home</button></section>`);return;}
+    // Keep the nickname input mounted during realtime updates and polling.
+    // Rebuilding the form while someone types clears the field on mobile.
     if(!state.playerId && document.getElementById('nickname-form'))return;
-     if(!state.playerId){app.innerHTML=shell(`${header('PLAYER')}<section class="panel light narrow"><div class="eyebrow" style="color:#a54248">FAISON THE DAY</div><h1 style="font-size:41px">You're invited!</h1><p class="muted">Welcome to <strong>Yay or Nay?</strong> Enter your first name or nickname so the host knows you're here.</p><form id="nickname-form" class="stack mt"><div class="field"><label for="nickname">Your name or nickname</label><input class="input" id="nickname" maxlength="24" autocomplete="nickname" placeholder="e.g. Auntie Joy" required></div><button class="btn primary block" type="submit">Join the family fun →</button></form><p class="note mt">ROOM ${esc(state.code)} · You don't need to download an app.</p></section>`);return;}
+    if(!state.playerId){app.innerHTML=shell(`${header('PLAYER')}<section class="panel light narrow"><div class="eyebrow" style="color:#a54248">FAISON THE DAY</div><h1 style="font-size:41px">You're invited!</h1><p class="muted">Welcome to <strong>Yay or Nay?</strong> Enter your first name or nickname so the host knows you're here.</p><form id="nickname-form" class="stack mt"><div class="field"><label for="nickname">Your name or nickname</label><input class="input" id="nickname" maxlength="24" autocomplete="nickname" placeholder="e.g. Auntie Joy" required></div><button class="btn primary block" type="submit">Join the family fun →</button></form><p class="note mt">ROOM ${esc(state.code)} · You don't need to download an app.</p></section>`);return;}
     const me=state.players.find(p=>p.id===state.playerId);
     const phase=room.phase;const my=myVote();
     let content='';
