@@ -1,4 +1,4 @@
-/* Faison the Day — Yay or Nay? v1
+/* Faison the Day — Yay or Nay? v1.6
    Vanilla JavaScript. Demo mode: local browser storage. Live mode: Supabase.
    One vote per person per round. No second vote or scoring. */
 (() => {
@@ -146,6 +146,7 @@
     pollId=setInterval(()=>refresh().catch(console.warn),6000);
   };
   const visit = async (code, mode, demo, replace=false) => {
+    document.getElementById('faison-join-overlay')?.remove();
     state.code=code.toUpperCase();state.mode=mode;state.demo=demo;state.room=null;state.players=[];state.votes=[];state.summary=null;state.playerId=null;state.roomLoadedId='';state.showSkipped=false;
     const url=new URL(saveUrl(state.code,mode,demo));
     (replace?history.replaceState:history.pushState).call(history,{},'',url.pathname+url.search);
@@ -320,6 +321,7 @@
     const roundCaption=phase==='lobby'?'LOBBY':phase==='ended'?'GAME COMPLETE':`QUESTION ${room.question_index+1} / ${room.question_ids.length}`;
     const sampleButton=isDemo&&phase==='voting'?`<button class="btn ghost" data-action="fake-votes">🧪 Add 12 sample votes</button>`:'';
     const skipButton=['voting','locked'].includes(phase)?`<button class="btn outline-warning block" data-action="skip">⏭ Skip question</button>`:'';
+    const showJoinButton=`<button class="btn ghost block" data-action="show-join-qr" aria-haspopup="dialog">▦ Show Join QR Code</button>`;
     const skippedCount=(room.skipped_ids||[]).length;
     const revisitButton=skippedCount?`<button class="btn ghost block" data-action="view-skipped" aria-expanded="${state.showSkipped}">${state.showSkipped?'▾ Hide':'▸ Review'} ${skippedCount} skipped question${skippedCount===1?'':'s'}</button>`:'';
     // Keep the review visible through the automatic 6-second live refresh.
@@ -337,18 +339,55 @@
     const gameplay=`<div class="twocol"><section class="panel"><div class="flex between mb"><span class="status">${phase==='voting'?'● VOTING OPEN':phase==='locked'?'● VOTING CLOSED':'✦ RESULTS REVEALED'}</span><span class="muted tiny">${roundCaption}</span></div>${questionFrame()}${phase==='revealed'?results():`<div class="mt">${progress()}</div>`}</section>
       <section class="panel"><div class="section-label">HOST CONTROL ROOM</div><h2>You're running the show.</h2><p class="muted small">Only the host can stop voting, reveal results, or change the question.</p>
       <div class="stats mt"><div class="stat"><strong>${joined}</strong><span>Joined</span></div><div class="stat"><strong>${countVotes()}</strong><span>Voted</span></div><div class="stat"><strong>${room.question_index+1}</strong><span>Question</span></div></div>
-      <div class="stack mt">${phase==='voting'?`<button class="btn red block" data-action="lock">Close voting</button>`:phase==='locked'?`<button class="btn primary block" data-action="reveal">✦ Reveal the results</button>`:`<button class="btn primary block" data-action="next">${room.question_index+1>=room.question_ids.length?'Finish game':'Next question →'}</button>`}${skipButton}${revisitButton}${skippedReview}${sampleButton}<button class="btn ghost block" data-action="open-tv">Open TV display ↗</button><button class="btn ghost block" data-action="copy-code">Copy joining code: ${esc(state.code)}</button></div><div class="divider"></div><p class="note">${phase==='voting'?'Voting is open. Votes stay hidden until you close and reveal them.':phase==='locked'?'All voting is closed. Build up that suspense before the reveal!':'Now let the debate begin! When you’re ready, advance to the next scenario.'}</p></section></div>`;
-    const ended=`<div class="panel center narrow"><div class="spark">🎉</div><div class="eyebrow">That’s a wrap</div><h1>The family has spoken!</h1><p class="muted">${room.question_ids.length} questions played or reached, and plenty of friendly debate. Who knew the family could disagree so much?</p>${skippedCount?`<p class="muted">You have ${skippedCount} skipped question${skippedCount===1?'':'s'} saved for later.</p>${revisitButton}${skippedReview}`:''}<div class="action-row" style="justify-content:center"><button class="btn ghost" data-action="home">Return to Game Center</button></div></div>`;
+      <div class="stack mt">${phase==='voting'?`<button class="btn red block" data-action="lock">Close voting</button>`:phase==='locked'?`<button class="btn primary block" data-action="reveal">✦ Reveal the results</button>`:`<button class="btn primary block" data-action="next">${room.question_index+1>=room.question_ids.length?'Finish game':'Next question →'}</button>`}${skipButton}${revisitButton}${skippedReview}${sampleButton}${showJoinButton}<button class="btn ghost block" data-action="open-tv">Open TV display ↗</button><button class="btn ghost block" data-action="copy-code">Copy joining code: ${esc(state.code)}</button></div><div class="divider"></div><p class="note">${phase==='voting'?'Voting is open. Votes stay hidden until you close and reveal them.':phase==='locked'?'All voting is closed. Build up that suspense before the reveal!':'Now let the debate begin! When you’re ready, advance to the next scenario.'}</p></section></div>`;
+    const ended=`<div class="panel center narrow"><div class="spark">🎉</div><div class="eyebrow">That’s a wrap</div><h1>The family has spoken!</h1><p class="muted">${room.question_ids.length} questions played or reached, and plenty of friendly debate. Who knew the family could disagree so much?</p>${skippedCount?`<p class="muted">You have ${skippedCount} skipped question${skippedCount===1?'':'s'} saved for later.</p>${revisitButton}${skippedReview}`:''}${showJoinButton}<div class="action-row" style="justify-content:center"><button class="btn ghost" data-action="home">Return to Game Center</button></div></div>`;
     app.innerHTML=shell(`${header('HOST · '+(isDemo?'DEMO':'LIVE'))}<div class="modebar"><div><div class="eyebrow">FAISON THE DAY · YAY OR NAY?</div><h2>${phase==='lobby'?'Get everybody together.':phase==='ended'?'Game complete!':'Let the debate begin.'}</h2></div><div class="status">${esc(roundCaption)}</div></div>${isDemo?`<div class="warning mb">🧪 <strong>Demo mode:</strong> Everything works in this browser, including multiple tabs. To let family members vote on separate phones, the live version needs Supabase hosting setup.</div>`:''}${phase==='lobby'?lobby:phase==='ended'?ended:gameplay}<div class="footer">The host is in control · No second vote · No scoring</div>`);
     if(phase==='lobby')createQr(joinUrl);
   };
-  const createQr = url => {
-    const el=document.getElementById('qr');if(!el)return;
+  const createQr = (url, containerId='qr') => {
+    const el=document.getElementById(containerId);if(!el)return;
     if(window.QRCode && location.protocol.startsWith('http') && !state.demo){
       el.innerHTML='';new window.QRCode(el,{text:url,width:142,height:142,colorDark:'#0b2540',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
     } else {
       el.innerHTML=state.demo?'<span class="qr-placeholder">Demo room<br>🧪<br>Same browser only</span>':'<span class="qr-placeholder">QR appears when hosted online<br>🔗<br>Use the join link below</span>';
     }
+  };
+  // Keep the join QR popup outside #app, so 6-second live refreshes do not close it.
+  // The popup only displays the public PLAYER URL, never the host link.
+  let joinQrPreviousFocus = null;
+  const closeJoinQr = () => {
+    const overlay=document.getElementById('faison-join-overlay');
+    if(overlay)overlay.remove();
+    if(joinQrPreviousFocus?.isConnected)joinQrPreviousFocus.focus();
+    joinQrPreviousFocus=null;
+  };
+  const showJoinQr = () => {
+    if(state.mode!=='host' || !state.room || !isAuthorizedHost())return;
+    closeJoinQr();
+    const joinUrl=saveUrl(state.code,'player',state.demo);
+    joinQrPreviousFocus=document.activeElement;
+    const overlay=document.createElement('div');
+    overlay.id='faison-join-overlay';
+    overlay.style.cssText='position:fixed;inset:0;z-index:1500;background:rgba(5,19,31,.88);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="faison-join-title" aria-describedby="faison-join-description" style="width:min(100%,440px);max-height:90vh;overflow-y:auto;position:relative;background:#fffaf0;color:#193449;border:2px solid #efcc80;border-radius:20px;padding:24px;text-align:center;box-shadow:0 18px 70px rgba(0,0,0,.4)">
+      <button data-action="close-join-qr" aria-label="Close join QR code" style="position:absolute;right:12px;top:10px;min-width:42px;min-height:42px;background:transparent;color:#193449;border:0;border-radius:8px;font-size:26px;cursor:pointer">×</button>
+      <div class="eyebrow" style="color:#a53b43;margin-top:8px">FAISON THE DAY · YAY OR NAY?</div>
+      <h2 id="faison-join-title" style="font-size:28px;margin:10px 0">Join the game!</h2>
+      <p id="faison-join-description" style="color:#536878;font-size:14px;margin:0 0 14px">Scan with your phone camera, or enter the room code on the Game Center website.</p>
+      <div class="qr" id="faison-join-popup-qr" style="width:174px;min-height:174px;border:1px solid #e1ddd1"></div>
+      <div class="code" style="font-size:36px;color:#123e5d;letter-spacing:.12em;margin:12px 0">${esc(state.code)}</div>
+      <p style="font-size:12px;color:#50677a;overflow-wrap:anywhere;margin:0 0 16px">${esc(joinUrl)}</p>
+      <div class="stack" style="gap:9px">
+        <button class="btn primary block" data-action="copy-join">Copy joining link</button>
+        <button class="btn ghost block" data-action="copy-code" style="color:#193449;border-color:#b4b9bc">Copy room code</button>
+        <button class="btn ghost block" data-action="close-join-qr" style="color:#193449;border-color:#b4b9bc">Close</button>
+      </div>
+      <p style="color:#536878;font-size:12px;margin:14px 0 0">Current question and votes continue in the background.</p>
+    </section>`;
+    overlay.addEventListener('click',e=>{if(e.target===overlay)closeJoinQr();});
+    document.body.appendChild(overlay);
+    createQr(joinUrl,'faison-join-popup-qr');
+    overlay.querySelector('[data-action="close-join-qr"]')?.focus();
   };
   const renderPlayer = () => {
     const room=state.room;if(!room){app.innerHTML=shell(`${header('PLAYER')}<section class="panel narrow center"><h2>Room not found</h2><p>Check the six-character code and try again.</p><button class="btn primary" data-action="home">Return home</button></section>`);return;}
@@ -381,13 +420,15 @@
     else renderPlayer();
   };
   const action = async (name, target) => {
-    if(name==='home'){state.mode='home';state.code='';state.room=null;state.players=[];state.votes=[];state.playerId=null;state.showSkipped=false;history.pushState({},'','./');if(pollId)clearInterval(pollId);if(state.channel&&state.client)state.client.removeChannel(state.channel);render();return;}
+    if(name==='home'){closeJoinQr();state.mode='home';state.code='';state.room=null;state.players=[];state.votes=[];state.playerId=null;state.showSkipped=false;history.pushState({},'','./');if(pollId)clearInterval(pollId);if(state.channel&&state.client)state.client.removeChannel(state.channel);render();return;}
     if(name==='length'){document.querySelectorAll('[data-action="length"]').forEach(el=>el.classList.toggle('chosen',el===target));return;}
     if(name==='create-demo'||name==='create-live'){
       const chosen=document.querySelector('.segment.chosen');const length=Number(chosen?.dataset.count||20);const shuffle=document.getElementById('shuffle')?.checked??true;
       if(name==='create-live'&&!configured)throw new Error('Set up Supabase first to activate live play.');
       await createRoom(name==='create-demo',length,shuffle);return;
     }
+    if(name==='show-join-qr'){showJoinQr();return;}
+    if(name==='close-join-qr'){closeJoinQr();return;}
     if(name==='copy-code'){await navigator.clipboard.writeText(state.code);toast('Room code copied!');return;}
     if(name==='copy-join'){await navigator.clipboard.writeText(saveUrl(state.code,'player',state.demo));toast('Joining link copied!');return;}
     if(name==='open-tv'||name==='open-player'){
@@ -421,6 +462,7 @@
     }catch(e){console.error(e);toast(e.message||'Something went wrong.');}
     finally{state.busy=false;}
   });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape' && document.getElementById('faison-join-overlay'))closeJoinQr();});
   window.addEventListener('storage', e => {
     if(e.key===demoKey&&state.demo&&state.code)refresh().catch(console.error);
   });
