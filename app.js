@@ -15,7 +15,7 @@
     room: null, players: [], votes: [], summary: null, playerId: null,
     code: (params.get('room') || '').trim().toUpperCase(),
     user: null, client: null, channel: null,
-    busy: false, lastError: null
+    busy: false, lastError: null, showSkipped: false
   };
   let pollId = null;
   let toastTimer = null;
@@ -146,7 +146,7 @@
     pollId=setInterval(()=>refresh().catch(console.warn),6000);
   };
   const visit = async (code, mode, demo, replace=false) => {
-    state.code=code.toUpperCase();state.mode=mode;state.demo=demo;state.room=null;state.players=[];state.votes=[];state.summary=null;state.playerId=null;state.roomLoadedId='';
+    state.code=code.toUpperCase();state.mode=mode;state.demo=demo;state.room=null;state.players=[];state.votes=[];state.summary=null;state.playerId=null;state.roomLoadedId='';state.showSkipped=false;
     const url=new URL(saveUrl(state.code,mode,demo));
     (replace?history.replaceState:history.pushState).call(history,{},'',url.pathname+url.search);
     render();await refresh();watch();
@@ -199,7 +199,7 @@
       await refresh();
     }
   };
-  const hostChange = async action => {
+  const hostChange = async (action, questionId=null) => {
     if(state.mode!=='host')return;
     const r=state.room;if(!r)return;
     let changes={};
@@ -209,8 +209,8 @@
     if(action==='next' && r.phase==='revealed')changes=r.question_index+1>=r.question_ids.length?{phase:'ended',question_index:r.question_ids.length}:{phase:'voting',question_index:r.question_index+1,round:r.round+1};
     if(action==='end' && r.phase!=='ended')changes={phase:'ended'};
     if(action==='skip' && ['voting','locked'].includes(r.phase)){
-      const votes=currentVotes().length;
-      // A skip can erase votes already cast, so always ask before discarding those votes.
+      const votes=countVotes();
+      // Ask before discarding votes, including votes hidden from the host by RLS.
       if(votes && !window.confirm(`Skip this question and discard ${votes} vote${votes===1?'':'s'} already cast?`))return;
       const removedId=r.question_ids[r.question_index];
       const remaining=r.question_ids.filter((_,i)=>i!==r.question_index);
@@ -230,13 +230,26 @@
       toast('Question skipped. You can revisit it later.');
       return;
     }
+    if(action==='restore-skipped' && (r.skipped_ids||[]).some(qid => String(qid)===String(questionId))){
+      const selectedId=r.skipped_ids.find(qid => String(qid)===String(questionId));
+      const wasEnded=r.phase==='ended';
+      changes={question_ids:[...r.question_ids,selectedId],skipped_ids:r.skipped_ids.filter(qid=>String(qid)!==String(questionId))};
+      if(wasEnded)Object.assign(changes,{question_index:r.question_ids.length,phase:'voting',round:r.round+1});
+      if(state.demo){await mutation(rec=>Object.assign(rec.room,changes));}
+      else{await updateLive(changes);}
+      if(!changes.skipped_ids.length)state.showSkipped=false;
+      toast(wasEnded?'Skipped question is ready to play!':'Question added to the end of your game.');
+      return;
+    }
     if(action==='revisit' && (r.skipped_ids||[]).length){
+      if(!window.confirm(`Add all ${r.skipped_ids.length} skipped questions to the end of the game?`))return;
       const n=r.skipped_ids.length;
       const wasEnded=r.phase==='ended';
       changes={question_ids:[...r.question_ids,...r.skipped_ids],skipped_ids:[]};
       if(wasEnded)Object.assign(changes,{question_index:r.question_ids.length,phase:'voting',round:r.round+1});
       if(state.demo){await mutation(rec=>Object.assign(rec.room,changes));}
       else{await updateLive(changes);}
+      state.showSkipped=false;
       toast(`${n} skipped question${n===1?'':'s'} ${wasEnded?'ready to play':'added to the end of the game'}.`);
       return;
     }
@@ -299,14 +312,24 @@
     const sampleButton=isDemo&&phase==='voting'?`<button class="btn ghost" data-action="fake-votes">🧪 Add 12 sample votes</button>`:'';
     const skipButton=['voting','locked'].includes(phase)?`<button class="btn outline-warning block" data-action="skip">⏭ Skip question</button>`:'';
     const skippedCount=(room.skipped_ids||[]).length;
-    const revisitButton=skippedCount?`<button class="btn ghost block" data-action="revisit">↩ Revisit ${skippedCount} skipped question${skippedCount===1?'':'s'}</button>`:'';
+    const revisitButton=skippedCount?`<button class="btn ghost block" data-action="view-skipped" aria-expanded="${state.showSkipped}">${state.showSkipped?'▾ Hide':'▸ Review'} ${skippedCount} skipped question${skippedCount===1?'':'s'}</button>`:'';
+    // Keep the review visible through the automatic 6-second live refresh.
+    const skippedReview=skippedCount&&state.showSkipped?`<div class="panel light" style="padding:16px;margin-top:12px;text-align:left">
+      <div class="section-label" style="color:#9f4042">SKIPPED QUESTIONS</div>
+      <p class="small muted">Choose which questions to return to the end of the game.</p>
+      <div class="stack mt">${room.skipped_ids.map((qid,i)=>{
+        const q=questionById[String(qid)];
+        return `<div style="padding:12px;border:1px solid #d9dedc;border-radius:10px"><div class="small muted">${i+1}. ${esc(q?.category||'Question')}</div><p style="margin:7px 0 10px;font-weight:600">${esc(q?.text||'Question unavailable')}</p><button class="btn ghost" data-action="restore-skipped" data-qid="${attr(qid)}">↩ Add this question back</button></div>`;
+      }).join('')}</div>
+      <button class="btn primary block mt" data-action="revisit">↩ Add all ${skippedCount} back to the game</button>
+    </div>`:'';
     const lobby=`<div class="twocol"><section class="panel"><div class="section-label">GUESTS JOIN HERE</div><p class="muted small">Share this room code. Guests enter their nicknames on their own phones.</p><div class="code">${esc(state.code)}</div><div class="qr" id="qr"></div><div class="tiny center muted mt">${isDemo?'Demo QR is for preview only':'Scan on a phone to join'}</div><button class="click-copy mt" style="width:100%" data-action="copy-join">${esc(joinUrl)}</button><div class="action-row"><button class="btn ghost" data-action="copy-code">Copy code</button><button class="btn ghost" data-action="open-tv">Open TV screen ↗</button><button class="btn ghost" data-action="open-player">Open player test ↗</button></div></section>
       <section class="panel"><div class="flex between"><div><div class="section-label">THE FAMILY IS HERE</div><h2>${joined} joined</h2></div><span style="font-size:32px">🎉</span></div><div class="chips mt">${state.players.length?state.players.map(p=>`<span class="chip">✦ ${esc(p.display_name)}</span>`).join(''):'<span class="muted small">No players yet. Share the code!</span>'}</div><div class="divider"></div><p class="muted small">${room.question_ids.length} questions · ${isDemo?'Same-browser demo':'Live multiplayer'} · One vote per person · You control the reveal</p><button class="btn primary block mt" data-action="begin">Start Yay or Nay? →</button></section></div>`;
     const gameplay=`<div class="twocol"><section class="panel"><div class="flex between mb"><span class="status">${phase==='voting'?'● VOTING OPEN':phase==='locked'?'● VOTING CLOSED':'✦ RESULTS REVEALED'}</span><span class="muted tiny">${roundCaption}</span></div>${questionFrame()}${phase==='revealed'?results():`<div class="mt">${progress()}</div>`}</section>
       <section class="panel"><div class="section-label">HOST CONTROL ROOM</div><h2>You're running the show.</h2><p class="muted small">Only the host can stop voting, reveal results, or change the question.</p>
       <div class="stats mt"><div class="stat"><strong>${joined}</strong><span>Joined</span></div><div class="stat"><strong>${countVotes()}</strong><span>Voted</span></div><div class="stat"><strong>${room.question_index+1}</strong><span>Question</span></div></div>
-      <div class="stack mt">${phase==='voting'?`<button class="btn red block" data-action="lock">Close voting</button>`:phase==='locked'?`<button class="btn primary block" data-action="reveal">✦ Reveal the results</button>`:`<button class="btn primary block" data-action="next">${room.question_index+1>=room.question_ids.length?'Finish game':'Next question →'}</button>`}${skipButton}${revisitButton}${sampleButton}<button class="btn ghost block" data-action="open-tv">Open TV display ↗</button><button class="btn ghost block" data-action="copy-code">Copy joining code: ${esc(state.code)}</button></div><div class="divider"></div><p class="note">${phase==='voting'?'Voting is open. Votes stay hidden until you close and reveal them.':phase==='locked'?'All voting is closed. Build up that suspense before the reveal!':'Now let the debate begin! When you’re ready, advance to the next scenario.'}</p></section></div>`;
-    const ended=`<div class="panel center narrow"><div class="spark">🎉</div><div class="eyebrow">That’s a wrap</div><h1>The family has spoken!</h1><p class="muted">${room.question_ids.length} questions played or reached, and plenty of friendly debate. Who knew the family could disagree so much?</p>${skippedCount?`<p class="muted">You have ${skippedCount} skipped question${skippedCount===1?'':'s'} saved for later.</p><button class="btn primary block mt" data-action="revisit">↩ Play ${skippedCount} skipped question${skippedCount===1?'':'s'}</button>`:''}<div class="action-row" style="justify-content:center"><button class="btn ghost" data-action="home">Return to Game Center</button></div></div>`;
+      <div class="stack mt">${phase==='voting'?`<button class="btn red block" data-action="lock">Close voting</button>`:phase==='locked'?`<button class="btn primary block" data-action="reveal">✦ Reveal the results</button>`:`<button class="btn primary block" data-action="next">${room.question_index+1>=room.question_ids.length?'Finish game':'Next question →'}</button>`}${skipButton}${revisitButton}${skippedReview}${sampleButton}<button class="btn ghost block" data-action="open-tv">Open TV display ↗</button><button class="btn ghost block" data-action="copy-code">Copy joining code: ${esc(state.code)}</button></div><div class="divider"></div><p class="note">${phase==='voting'?'Voting is open. Votes stay hidden until you close and reveal them.':phase==='locked'?'All voting is closed. Build up that suspense before the reveal!':'Now let the debate begin! When you’re ready, advance to the next scenario.'}</p></section></div>`;
+    const ended=`<div class="panel center narrow"><div class="spark">🎉</div><div class="eyebrow">That’s a wrap</div><h1>The family has spoken!</h1><p class="muted">${room.question_ids.length} questions played or reached, and plenty of friendly debate. Who knew the family could disagree so much?</p>${skippedCount?`<p class="muted">You have ${skippedCount} skipped question${skippedCount===1?'':'s'} saved for later.</p>${revisitButton}${skippedReview}`:''}<div class="action-row" style="justify-content:center"><button class="btn ghost" data-action="home">Return to Game Center</button></div></div>`;
     app.innerHTML=shell(`${header('HOST · '+(isDemo?'DEMO':'LIVE'))}<div class="modebar"><div><div class="eyebrow">FAISON THE DAY · YAY OR NAY?</div><h2>${phase==='lobby'?'Get everybody together.':phase==='ended'?'Game complete!':'Let the debate begin.'}</h2></div><div class="status">${esc(roundCaption)}</div></div>${isDemo?`<div class="warning mb">🧪 <strong>Demo mode:</strong> Everything works in this browser, including multiple tabs. To let family members vote on separate phones, the live version needs Supabase hosting setup.</div>`:''}${phase==='lobby'?lobby:phase==='ended'?ended:gameplay}<div class="footer">The host is in control · No second vote · No scoring</div>`);
     if(phase==='lobby')createQr(joinUrl);
   };
@@ -349,7 +372,7 @@
     else renderPlayer();
   };
   const action = async (name, target) => {
-    if(name==='home'){state.mode='home';state.code='';state.room=null;state.players=[];state.votes=[];state.playerId=null;history.pushState({},'','./');if(pollId)clearInterval(pollId);if(state.channel&&state.client)state.client.removeChannel(state.channel);render();return;}
+    if(name==='home'){state.mode='home';state.code='';state.room=null;state.players=[];state.votes=[];state.playerId=null;state.showSkipped=false;history.pushState({},'','./');if(pollId)clearInterval(pollId);if(state.channel&&state.client)state.client.removeChannel(state.channel);render();return;}
     if(name==='length'){document.querySelectorAll('[data-action="length"]').forEach(el=>el.classList.toggle('chosen',el===target));return;}
     if(name==='create-demo'||name==='create-live'){
       const chosen=document.querySelector('.segment.chosen');const length=Number(chosen?.dataset.count||20);const shuffle=document.getElementById('shuffle')?.checked??true;
@@ -363,7 +386,12 @@
     }
     if(name==='yay'||name==='nay'){await doVote(name);return;}
     if(name==='fake-votes'){await fakeVotes();return;}
-    if(['begin','lock','reveal','next','skip','revisit','end'].includes(name)){if(['skip','revisit'].includes(name))await refresh(false);await hostChange(name);return;}
+    if(name==='view-skipped') {state.showSkipped=!state.showSkipped;render();return;}
+    if(['begin','lock','reveal','next','skip','revisit','restore-skipped','end'].includes(name)){
+      if(['skip','revisit','restore-skipped'].includes(name))await refresh(false);
+      await hostChange(name,target?.dataset.qid);
+      return;
+    }
   };
   document.addEventListener('click', async event => {
     const target=event.target.closest('[data-action]');if(!target || state.busy)return;
