@@ -290,17 +290,17 @@
   const renderHome = () => {
     const cards=[
       {emoji:'👍',title:'Yay or Nay?',desc:'Vote, debate, and reveal the family opinions.',ready:true},
-      {emoji:'⏱️',title:'The Name Game',desc:'60 seconds. One big family challenge.'},
+      {emoji:'⏱️',title:'The Name Game',desc:'60 seconds. One big family challenge.',ready:true},
       {emoji:'🧀',title:'Grazing & Gloating',desc:'Your charcuterie showdown awards.'},
       {emoji:'🎁',title:'Christmas Hunt',desc:'Mystery prizes and holiday surprises.'}
     ];
     app.innerHTML=shell(`${header()}<section class="hero"><div class="spark">✦</div><div class="eyebrow">Welcome to the family game center</div><h1>Faison <span class="accent">the Day</span></h1><p class="subhead">Good times. Great laughs. Family bragging rights.<br>Made for Christmas Eve and every get-together after.</p></section>
-      <section class="tiles">${cards.map((c,i)=>`<div class="tile ${c.ready?'ready':'disabled-tile'}"><span class="tile-icon">${c.emoji}</span><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p><span class="foot">${i===0?'✦ NOW PLAYING':'COMING LATER'}</span></div>`).join('')}</section>
-      <div class="twocol"><section class="panel light"><div class="section-label" style="color:#9f4042">HOST A GAME</div><h2>Make some memories.</h2><p class="small muted">Choose how many questions to play, then start a room. You'll control the questions and reveal the results.</p>
+      <section class="tiles">${cards.map((c,i)=>i===1?`<a href="name-game.html" class="tile ready" style="display:block;text-decoration:none;color:inherit"><span class="tile-icon">${c.emoji}</span><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p><span class="foot">✦ NOW PLAYING · OPEN GAME ↗</span></a>`:`<div class="tile ${c.ready?'ready':'disabled-tile'}"><span class="tile-icon">${c.emoji}</span><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p><span class="foot">${c.ready?'✦ NOW PLAYING':'COMING LATER'}</span></div>`).join('')}</section>
+      <div class="twocol"><section class="panel light"><div class="section-label" style="color:#9f4042">YAY OR NAY · HOST A GAME</div><h2>Make some memories.</h2><p class="small muted">Choose how many questions to play, then start a room. You'll control the questions and reveal the results.</p>
         <div class="tiny-label mt">QUESTIONS TO PLAY</div><div class="setupgrid"><button data-action="length" data-count="15" class="segment">15</button><button data-action="length" data-count="20" class="segment chosen">20</button><button data-action="length" data-count="51" class="segment">All 51</button></div><label class="checkbox-line"><input type="checkbox" id="shuffle" checked> Shuffle the questions</label>
         <div class="stack mt"><button class="btn primary block" data-action="create-demo">✦ Try the interactive demo</button><button class="btn ghost block" data-action="create-live" ${configured?'':'disabled'}>🌐 Host a live multiplayer game</button></div>
         <p class="note">${configured?'Live hosting is configured. Guests can join from their own phones.':'Live hosting will unlock after adding your Supabase project settings. The demo works right now in this browser.'}</p></section>
-      <section class="panel"><div class="section-label">JOIN THE FUN</div><h2>Got a room code?</h2><p class="small muted">Enter the code the host shares. No account or app download needed.</p>
+      <section class="panel"><div class="section-label">JOIN YAY OR NAY</div><h2>Got a room code?</h2><p class="small muted">Enter the code the host shares. No account or app download needed.</p>
         <form id="join-code-form" class="stack mt"><div class="field"><label for="join-code">6-character code</label><input class="input" id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="ABC123" required style="letter-spacing:.2em;text-transform:uppercase"></div><button class="btn lightbtn block" type="submit">Join game</button></form><p class="note">In demo mode, open additional tabs in the same browser to test multiple players. For phones in the same room, activate live hosting.</p></section></div>
       <div class="footer">FAISON THE DAY · FAMILY FIRST, ALWAYS ✦</div>`);
   };
