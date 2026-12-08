@@ -229,3 +229,34 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .ng-btn { transition: none; }
 }
+
+
+/* V2.2 — Player-order reveal. Game Show Glam colors preserved. */
+.ng-lineup { text-align:center; padding:8px 0 4px; }
+.ng-lineup .ng-overline { color:#ffda90; letter-spacing:.18em; }
+.ng-lineup h2 { font-family:Fraunces,Georgia,serif; font-size:clamp(27px,3vw,42px); color:#fff8ee; margin:10px 0 4px; }
+.ng-lineup-description { color:#e9d0e2; font-size:13px; margin:4px 0 19px; line-height:1.4; }
+.ng-lineup-list { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; text-align:left; }
+.ng-lineup-list li { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; border:1px solid rgba(249,216,160,.21); background:rgba(255,255,255,.07); min-width:0; }
+.ng-lineup-list .ng-lineup-first { border-color:#f6c76f; background:linear-gradient(110deg,rgba(238,181,107,.23),rgba(171,67,123,.17)); box-shadow:0 0 0 1px rgba(239,201,124,.19); }
+.ng-lineup-number { width:28px; height:28px; display:grid;place-items:center;flex:0 0 auto;border-radius:50%;font-weight:900;font-variant-numeric:tabular-nums; color:#492549; background:#f3cf8d; font-size:13px; }
+.ng-lineup-name { font-weight:800; font-size:15px; color:#fff7f4; overflow-wrap:anywhere; flex:1; }
+.ng-lineup-crown { color:#fbd38a; font-size:10px; font-weight:900; white-space:nowrap; }
+.ng-lineup-foot { margin-top:17px; padding:13px 10px; color:#ffe1b0; border:1px solid rgba(249,214,149,.35); background:rgba(243,192,110,.09); border-radius:12px; font-size:15px; }
+.ng-lineup-foot strong { color:#fff9f4; }
+.ng-lineup-tv-layout { display:grid;grid-template-columns:minmax(0,1.75fr) minmax(220px,.65fr);gap:16px;align-items:start; }
+.ng-lineup-tv-layout .ng-ready-aside { color:#f2e7ed; }
+.ng-lineup-tv-layout .ng-ready-aside p { color:#e2c9dc; }
+.ng-ordered-roster summary { list-style:none;cursor:pointer; font-weight:800;color:#f6d795; }
+.ng-ordered-roster summary::-webkit-details-marker { display:none; }
+.ng-ordered-roster summary::after { content:' ▾'; color:#f6d795; }
+.ng-ordered-roster details[open] summary::after { content:' ▴'; }
+.ng-ordered-roster ol { margin:15px 0 0; padding:0;list-style:none;display:grid;gap:7px; }
+.ng-ordered-roster li { display:flex; justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px; }
+.ng-ordered-roster li strong { color:#ffce8b; font-size:11px; }
+.ng-tv .ng-lineup-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.ng-tv .ng-lineup-list li { padding:9px; }
+.ng-tv .ng-lineup-name { font-size:clamp(13px,1.35vw,21px); }
+.ng-tv .ng-lineup-list .ng-lineup-crown { font-size:9px; }
+@media(max-width:1000px) { .ng-lineup-tv-layout {grid-template-columns:1fr;} .ng-tv .ng-lineup-list {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:560px) { .ng-lineup-list,.ng-tv .ng-lineup-list { grid-template-columns:1fr; } .ng-lineup-list li{padding:9px 10px;} .ng-lineup-name{font-size:14px;} }
