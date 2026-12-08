@@ -202,6 +202,7 @@
   const hostChange = async (action, questionId=null) => {
     if(state.mode!=='host')return;
     const r=state.room;if(!r)return;
+    if(!isAuthorizedHost())throw new Error('Only the original host can change this game. Please use the player link.');
     let changes={};
     if(action==='begin' && r.phase==='lobby')changes={phase:'voting'};
     if(action==='lock' && r.phase==='voting')changes={phase:'locked'};
@@ -302,8 +303,16 @@
         <form id="join-code-form" class="stack mt"><div class="field"><label for="join-code">6-character code</label><input class="input" id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="ABC123" required style="letter-spacing:.2em;text-transform:uppercase"></div><button class="btn lightbtn block" type="submit">Join game</button></form><p class="note">In demo mode, open additional tabs in the same browser to test multiple players. For phones in the same room, activate live hosting.</p></section></div>
       <div class="footer">FAISON THE DAY · FAMILY FIRST, ALWAYS ✦</div>`);
   };
+  const isAuthorizedHost = () => state.demo || Boolean(state.room && state.user && state.room.host_user_id === state.user.id);
   const renderHost = () => {
     const room=state.room;if(!room){app.innerHTML=shell(header('HOST')+`<section class="panel narrow center"><h2>Room not found</h2><p>It may have been closed or the code was entered incorrectly.</p><button class="btn primary" data-action="home">Return home</button></section>`);return;}
+    // `mode=host` is only a display hint. The authenticated owner of the room
+    // must match before rendering any host controls. Database RLS still enforces this.
+    if(!isAuthorizedHost()){
+      const playerUrl=saveUrl(state.code,'player',state.demo);
+      app.innerHTML=shell(`${header('GUEST')}<section class="panel narrow center"><div class="eyebrow">FAISON THE DAY</div><h2>Host controls are protected</h2><p class="muted">This room is already hosted from another device. Only the person who created it can control questions and results.</p><p class="muted small">If you want to vote, open the player screen instead.</p><a class="btn primary block" href="${attr(playerUrl)}">Join as a player →</a><button class="btn ghost block mt" data-action="home">Return to Game Center</button></section>`);
+      return;
+    }
     const joinUrl=saveUrl(state.code,'player',state.demo);
     const isDemo=state.demo;
     const phase=room.phase;
